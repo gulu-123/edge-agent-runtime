@@ -18,7 +18,7 @@ jobs:
         run: |
           python3 tools/check_publication.py
           python3 -m unittest discover -s tests -p 'test_*.py'
-          find scripts -name '*.sh' -exec bash -n {} \;
+          find scripts demos -name '*.sh' -print0 | xargs -0 -n1 bash -n
       - uses: ros-tooling/setup-ros@0.7.19
         with:
           required-ros-distributions: jazzy

@@ -5,7 +5,7 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
-DIRECTORIES = {'.github', 'adapters_ws', 'config', 'docs', 'scripts', 'tests', 'tools'}
+DIRECTORIES = {'.github', 'adapters_ws', 'config', 'demos', 'docs', 'scripts', 'tests', 'tools'}
 FILES = {'.gitignore', '.gitattributes', 'README.md', 'LICENSE', 'NOTICE', 'THIRD_PARTY_NOTICES.md'}
 FORBIDDEN_PARTS = {'build', 'install', 'log', 'logs', 'runs', 'cache', 'local', 'vm-tools', '__pycache__'}
 PATTERNS = [

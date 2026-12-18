@@ -12,6 +12,18 @@ Edge task execution and remote vision integration for embodied-agent systems,
 built on a pinned ROS 2 runtime. Validated with RK3568/OV5695, a C++ MJPEG
 adapter and reproducible image/live-stream experiments.
 
+## Edge Agent RT Demo
+
+**任务 A 正在执行，用户改选 B，系统何时能确认 A 已停止？** 在一次 ROS 2 仿真中，
+测试客户端请求取消 A，设备桥在 **2.889 ms** 后验证了匹配的 `STOPPED` 应答。
+客户端收到 A 的取消终态并核对任务历史后，才提交 B。
+
+[查看演示与三组实测数据](demos/interrupt-lab/README.md) ·
+[下载离线交互回放](https://github.com/gulu-123/edge-agent-runtime/raw/refs/heads/main/demos/interrupt-lab/demo.html)
+
+回放包含 300 次批量中断、任务切换和应答丢失案例。演示用 Unix 域数据报传递协议帧，
+计时从客户端请求取消开始，到设备桥确认停止应答为止，不包含视觉识别或物理制动。
+
 ## 项目做什么
 
 摄像头识别到 ArUco 标记后，经过连续帧确认，提交工作流；设备响应和任务结果可在
@@ -44,7 +56,7 @@ flowchart LR
 | 固定依赖版本、配置示例与 CI 回放 | 原有 11 包测试与虚拟 CAN E2E |
 
 连续帧入口调用原库的 `process_frame(frame, false)`，复用原触发状态机。
-新增代码位于 `adapters_ws/` 和 `scripts/`。来源与许可证见 [NOTICE](NOTICE)。
+新增代码位于 `adapters_ws/`、`scripts/` 和 `demos/`。来源与许可证见 [NOTICE](NOTICE)。
 
 ## 已验证结果
 
@@ -153,6 +165,7 @@ python3 tests/replay_smoke.py
 
 ```text
 adapters_ws/src/remote_camera_adapter/  自有 C++ 连续帧入口
+demos/interrupt-lab/                   Edge Agent RT Demo，任务中断仿真与离线回放
 scripts/                              安装、构建、图片、连续流及中转入口
 config/                               固定上游版本与脱敏配置示例
 tests/                                配置边界测试、生成 JPEG 集成回放

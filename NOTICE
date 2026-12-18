@@ -12,3 +12,8 @@ and the original ArUco trigger policy belong to the upstream project.
 The runtime launch sequences in this project's scripts were adapted from
 the upstream software E2E setup; they have been changed for image and live
 camera validation. The upstream source is fetched separately, not vendored.
+
+Edge Agent RT Demo (demos/interrupt-lab) includes an experimental patch
+to the upstream task executor and an alternate local datagram transport.
+The patch changes cancellation rechecks in an isolated build only.
+The included replay reports software measurements from this experiment.

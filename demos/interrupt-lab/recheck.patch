@@ -1,0 +1,33 @@
+--- a/src/task_executor/src/task_executor_node.cpp
++++ b/src/task_executor/src/task_executor_node.cpp
+@@ -623,6 +623,7 @@
+     // shutdown all wake this directly. The two remaining timed wakes are real
+     // deadlines rather than a cadence: the cancel drain bound, and the retry
+     // interval when a cancel dispatch was not confirmed.
++    auto recheck_until = std::chrono::steady_clock::time_point::min();
+     const auto cancel_drain = std::chrono::milliseconds(
+       std::max<std::int64_t>(cancel_timeout_ms_, 1000));
+     while (true) {
+@@ -632,6 +633,12 @@
+         std::unique_lock<std::mutex> lock(child->mutex);
+         cancel_retry_pending = child->cancel_requested && !child->cancel_dispatched;
+         auto wake_at = std::min(deadline, current_time + cancel_drain);
++        // Jazzy calls handle_cancel before it marks the goal CANCELING. A wake
++        // can arrive early. Recheck briefly only after that wake. Never infer
++        // cancellation from a wake, and keep the original deadlines.
++        if (!child->cancel_requested && current_time < recheck_until) {
++          wake_at = std::min(wake_at, current_time + std::chrono::milliseconds(1));
++        }
+         if (cancel_retry_pending) {
+           // A dispatch that threw is retried, not abandoned: bound the wait by
+           // the retry interval so the retry is not delayed to the drain bound.
+@@ -644,6 +651,9 @@
+             break;
+           }
+         }
++        if (child->woken && !child->cancel_requested) {
++          recheck_until = std::chrono::steady_clock::now() + std::chrono::milliseconds(20);
++        }
+         child->woken = false;
+       }
+       const auto now = std::chrono::steady_clock::now();
