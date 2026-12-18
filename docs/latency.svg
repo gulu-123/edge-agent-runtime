@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" style="min-width:960px" viewBox="0 0 960 268" width="960" height="268" role="img" aria-labelledby="timing-title timing-desc" id="latency-root">
+<title id="timing-title">一次任务切换的停止延迟</title>
+<desc id="timing-desc">T0 请求取消，T1 执行器收到，T2 发送停止，T3 验证应答。时轴按比例绘制。</desc>
+<defs><marker id="latency-end" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#516779"/></marker></defs>
+<rect width="960" height="268" rx="8" fill="#f2f6f8"/>
+<g font-family="Segoe UI,Microsoft YaHei,Noto Sans CJK SC,sans-serif" fill="#152e44">
+<text x="32" y="38" font-size="21" fill="#0a625e" font-weight="700">从请求取消到停止确认</text>
+<text x="636" y="36" font-size="15" fill="#455d70" font-weight="500">状态复查 · 5 ms 轮询  /  单次切换</text>
+<path d="M48 136H912" stroke="#526a7d" stroke-width="2"/><path d="M48 136H710" stroke="#08736a" stroke-width="5"/>
+<path d="M48 136V109" stroke="#536e80" stroke-width="1.5"/><circle cx="48" cy="136" r="3" fill="#142e45"/><text x="32" y="78" font-size="16" fill="#455d70" font-weight="600">T0   请求取消</text><text x="32" y="101" font-size="18" fill="#076b62" font-weight="700">0.000 ms</text>
+<path d="M273 136V162" stroke="#536e80" stroke-width="1.5"/><circle cx="273" cy="136" r="3" fill="#142e45"/><text x="196" y="186" font-size="16" fill="#455d70" font-weight="600">T1   执行器收到</text><text x="196" y="210" font-size="18" fill="#142e45" font-weight="700">0.981 ms</text>
+<path d="M703 136V162" stroke="#536e80" stroke-width="1.5"/><circle cx="703" cy="136" r="3" fill="#142e45"/><text x="638" y="186" font-size="16" fill="#455d70" font-weight="600">T2   发出 STOP</text><text x="638" y="210" font-size="18" fill="#142e45" font-weight="700">2.860 ms</text>
+<path d="M710 136V109" stroke="#536e80" stroke-width="1.5"/><circle cx="710" cy="136" r="3" fill="#08736a"/><text x="636" y="78" font-size="16" fill="#455d70" font-weight="600">T3   验证 STOPPED</text><text x="636" y="101" font-size="18" fill="#076b62" font-weight="700">2.889 ms</text>
+<path d="M912 136V162" stroke="#536e80" stroke-width="1.5"/><circle cx="912" cy="136" r="3" fill="#142e45"/><text x="796" y="186" font-size="16" fill="#455d70" font-weight="600">工作流返回</text><text x="796" y="210" font-size="18" fill="#142e45" font-weight="700">3.772 ms</text>
+<text x="32" y="247" font-size="15" fill="#455d70" font-weight="500">按同一台虚拟机的单调时钟绘制。绿色区间为 T3 − T0，结束于协议确认。</text>
+</g></svg>

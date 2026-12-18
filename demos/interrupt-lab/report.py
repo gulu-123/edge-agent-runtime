@@ -27,22 +27,42 @@ def load(folder):
     assert len(set(x["task"] for x in rows)) == len(rows) == 105
     assert rows[0]["terminal_ns"] < rows[1]["submitted_ns"]
     for x in rows:
-        if "stop_id" not in x:
-            continue
-
         def mark(stage):
             (event,) = stages[x["task"], stage]
             return event
+
+        cmd = x["command"]
+        assert 0 < cmd < 0x8000
+        assert json.loads(mark("can_receive")["extra_json"])["command_id"] == cmd
+        # can_frame_sent is logged after send() and can lag a fast virtual reply.
+        x["dispatch_ns"] = mark("can_receive")["timestamp_ns"]
+        assert x["submitted_ns"] <= x["dispatch_ns"] <= x["terminal_ns"]
+        arg = {"dock_a": 42, "home": 0}[x["target"]]
+        packet = f"01{cmd:04x}"
+        expected = [f"100#{packet}01{arg:08x}"]
+        if x["scenario"] != "loss":
+            expected += [f"101#{packet}0000000000", f"102#{packet}0000000000", f"102#{packet}0100000000"]
+            assert x["dispatch_ns"] <= x["executing_observed_ns"] <= x["terminal_ns"]
+        if x["scenario"] == "complete":
+            expected.append(f"102#{packet}0200000000")
+            assert (x["outcome"], x["error"]) == (0, 0)
+        x["packets"] = [d["frame"] for d in frames if d["id"] == cmd]
+        assert x["packets"] == expected
+        if x["scenario"] == "complete":
+            continue
 
         assert mark("can_stop_sent")["timestamp_ns"] == x["stop_ns"]
         assert mark("cancel_requested")["timestamp_ns"] == x["cancel_ns"]
         assert x["trigger_ns"] <= x["cancel_ns"] <= x["stop_ns"]
         sid = x["stop_id"]
+        identities = {"original_command_id": cmd, "stop_command_id": sid}
+        assert json.loads(mark("can_stop_sent")["extra_json"]) == identities
         wire = [d["frame"] for d in frames if d["id"] == sid]
         expected = [f"100#01{sid:04x}ff{x['command']:08x}"]
         if x["scenario"] == "loss":
             assert x["error"] == 204 and not stages[x["task"], "can_stop_acked"]
         else:
+            assert json.loads(mark("can_stop_acked")["extra_json"]) == identities
             expected.append(f"101#01{sid:04x}0003000000")
             assert x["executing_observed_ns"] < x["trigger_ns"] and x["outcome"] == 1
             assert mark("can_stop_acked")["timestamp_ns"] == x["ack_ns"] <= x["terminal_ns"]
@@ -82,11 +102,12 @@ def load(folder):
         origin = rows[0]["trigger_ns"] if i == 1 else x.get("trigger_ns", x["submitted_ns"])
         item = {
             k: x[k]
-            for k in ("scenario", "command", "stop_id", "frames", "trigger_to_ack_ms")
+            for k in ("scenario", "command", "stop_id", "frames", "trigger_to_ack_ms", "packets")
             if k in x
         }
         for k in (
             "submitted_ns",
+            "dispatch_ns",
             "executing_observed_ns",
             "trigger_ns",
             "cancel_ns",
@@ -97,6 +118,8 @@ def load(folder):
             if k in x:
                 item[k] = x[k] - origin
         item["task"] = x["task"].split("-", 1)[1]
+        # Display a short pseudonym only. Cancellation always uses the full goal UUID.
+        item["goal_prefix"] = bytes.fromhex(x["uuid"])[:4].hex()
         public.append(item)
     return dict(
         meta={k: data[k] for k in ("metrics", "revision", "poll_ms", "transport")}, rows=public

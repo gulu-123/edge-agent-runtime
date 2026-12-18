@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" style="min-width:960px" viewBox="0 0 960 600" width="960" height="600" role="img" aria-labelledby="arch-title arch-desc" id="architecture-root">
+<title id="arch-title">Edge Agent Runtime 系统架构</title>
+<desc id="arch-desc">视觉标记和仿真请求分别进入工作流，经过执行器和设备桥到虚拟设备。虚线反向返回结果并关联记录。</desc>
+<defs><marker id="architecture-end" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#516779"/></marker></defs>
+<rect width="960" height="600" rx="8" fill="#f2f6f8"/>
+<g font-family="Segoe UI,Microsoft YaHei,Noto Sans CJK SC,sans-serif" fill="#152e44">
+<text x="28" y="37" font-size="21" fill="#0a625e" font-weight="700">Edge Agent Runtime   /   两条输入路径，共用一套执行链路</text>
+<path d="M284 116H331" fill="none" stroke="#516779" stroke-width="2" marker-end="url(#architecture-end)"/>
+<path d="M592 116H675" fill="none" stroke="#516779" stroke-width="2" marker-end="url(#architecture-end)"/>
+<path d="M592 248H675" fill="none" stroke="#516779" stroke-width="2" marker-end="url(#architecture-end)"/>
+<path d="M804 296V339" fill="none" stroke="#516779" stroke-width="2" marker-end="url(#architecture-end)"/>
+<path d="M676 372H593" fill="none" stroke="#516779" stroke-width="2" marker-end="url(#architecture-end)"/>
+<path d="M332 372H285" fill="none" stroke="#516779" stroke-width="2" marker-end="url(#architecture-end)"/>
+<path d="M872 340V297" fill="none" stroke="#516779" stroke-width="2" stroke-dasharray="6 4" marker-end="url(#architecture-end)"/>
+<path d="M592 404H675" fill="none" stroke="#516779" stroke-width="2" stroke-dasharray="6 4" marker-end="url(#architecture-end)"/>
+<path d="M284 404H331" fill="none" stroke="#516779" stroke-width="2" stroke-dasharray="6 4" marker-end="url(#architecture-end)"/>
+<path d="M804 476V437" fill="none" stroke="#516779" stroke-width="2" stroke-dasharray="6 4" marker-end="url(#architecture-end)"/>
+<path d="M712 436V448Q712 456 704 456H540Q532 456 532 464V475" fill="none" stroke="#516779" stroke-width="2" stroke-dasharray="6 4" marker-end="url(#architecture-end)"/>
+<path d="M460 436V475" fill="none" stroke="#516779" stroke-width="2" stroke-dasharray="6 4" marker-end="url(#architecture-end)"/>
+<g id="mod-camera"><rect x="28" y="68" width="256" height="96" rx="8" stroke="#225fa7" fill="#e8f1fd" stroke-width="1.5"/>
+<text x="44" y="92" font-size="13" fill="#225fa7" font-weight="700">01   真实视觉  /  JPEG 回放</text>
+<text x="44" y="121" font-size="20" fill="#142e45" font-weight="700">MJPEG 适配器</text>
+<text x="44" y="146" font-size="15" fill="#455d70" font-weight="500">RK3568 · SSH · C++</text></g>
+<g id="mod-trigger"><rect x="332" y="68" width="260" height="96" rx="8" stroke="#4e6274" fill="#ffffff" stroke-width="1.5"/>
+<text x="348" y="92" font-size="13" fill="#4e6274" font-weight="700">02   感知与准入</text>
+<text x="348" y="121" font-size="20" fill="#142e45" font-weight="700">ArUco 触发策略</text>
+<text x="348" y="146" font-size="15" fill="#455d70" font-weight="500">三帧确认 · 持续展示去重</text></g>
+<g id="mod-client"><rect x="28" y="200" width="564" height="96" rx="8" stroke="#225fa7" fill="#e8f1fd" stroke-width="1.5"/>
+<text x="44" y="224" font-size="13" fill="#225fa7" font-weight="700">独立仿真入口    /    交互或批量注入</text>
+<text x="44" y="253" font-size="20" fill="#142e45" font-weight="700">Python 实验客户端</text>
+<text x="44" y="278" font-size="15" fill="#455d70" font-weight="500">提交 A → 指定 Goal 取消 → 核对终态 → 提交 B</text></g>
+<g id="mod-workflow"><rect x="676" y="68" width="256" height="228" rx="8" stroke="#4e6274" fill="#ffffff" stroke-width="1.5"/>
+<text x="692" y="92" font-size="13" fill="#4e6274" font-weight="700">03   共享入口</text>
+<text x="692" y="121" font-size="20" fill="#142e45" font-weight="700">工作流编排</text>
+<text x="692" y="146" font-size="15" fill="#455d70" font-weight="500">ExecuteWorkflow</text></g>
+<text x="692" y="188" font-size="17" fill="#142e45" font-weight="600">行为树选择任务</text>
+<text x="692" y="216" font-size="15" fill="#455d70" font-weight="500">下发目标与取消请求</text>
+<text x="692" y="242" font-size="15" fill="#455d70" font-weight="500">汇总子任务结果</text>
+<g id="mod-executor"><rect x="676" y="340" width="256" height="96" rx="8" stroke="#4e6274" fill="#ffffff" stroke-width="1.5"/>
+<text x="692" y="364" font-size="13" fill="#4e6274" font-weight="700">04   ExecuteTask</text>
+<text x="692" y="393" font-size="20" fill="#142e45" font-weight="700">任务执行器</text>
+<text x="692" y="418" font-size="15" fill="#455d70" font-weight="500">校验目标 · 分派设备命令</text></g>
+<g id="mod-bridge"><rect x="332" y="340" width="260" height="96" rx="8" stroke="#4e6274" fill="#ffffff" stroke-width="1.5"/>
+<text x="348" y="364" font-size="13" fill="#4e6274" font-weight="700">05   ExecuteDeviceCommand</text>
+<text x="348" y="393" font-size="20" fill="#142e45" font-weight="700">设备桥</text>
+<text x="348" y="418" font-size="15" fill="#455d70" font-weight="500">编码 · 发送 STOP · 验证应答</text></g>
+<g id="mod-device"><rect x="28" y="340" width="256" height="96" rx="8" stroke="#4e6274" fill="#ffffff" stroke-width="1.5"/>
+<text x="44" y="364" font-size="13" fill="#4e6274" font-weight="700">06   虚拟设备</text>
+<text x="44" y="393" font-size="20" fill="#142e45" font-weight="700">CAN 格式协议帧</text>
+<text x="44" y="418" font-size="15" fill="#455d70" font-weight="500">视觉 vcan0 · 仿真 AF_UNIX</text></g>
+<g id="mod-patch"><rect x="676" y="476" width="256" height="60" rx="8" stroke="#97460f" fill="#fff2e3"/><text x="692" y="501" font-size="16" fill="#97460f" font-weight="700">可选补丁 · 取消状态复查</text><text x="692" y="523" font-size="14" fill="#97460f" font-weight="500">仅作用于实验执行器副本</text></g>
+<g id="mod-audit"><rect x="28" y="476" width="564" height="60" rx="8" stroke="#4e6274" fill="white"/><text x="44" y="501" font-size="17" fill="#142e45" font-weight="700">运行记录与核对</text><text x="44" y="523" font-size="15" fill="#455d70" font-weight="500">阶段日志 · TaskEvent → SQLite · 诊断与离线统计</text></g>
+<text x="32" y="574" font-size="15" fill="#225fa7" font-weight="700">■  本仓库</text><text x="158" y="574" font-size="15" fill="#4e6274" font-weight="700">■  上游运行时</text><text x="318" y="574" font-size="15" fill="#97460f" font-weight="700">■  实验补丁</text><text x="524" y="574" font-size="15" fill="#455d70" font-weight="500">实线表示请求，虚线表示反馈、记录或补丁关联</text>
+</g></svg>

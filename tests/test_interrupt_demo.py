@@ -1,6 +1,7 @@
 """Check the downloadable replay without a ROS installation."""
 import json
 from pathlib import Path
+import re
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -55,3 +56,25 @@ class InterruptReplayTests(unittest.TestCase):
                     self.assertLessEqual(row['ack_ns'], row['terminal_ns'])
                     self.assertEqual(row['trigger_to_ack_ms'], row['ack_ns'] / 1e6)
                 self.assertEqual(row['frames'], expected)
+
+    def test_replay_uses_original_commands_and_masked_goal_ids(self):
+        for group in self.groups:
+            for row in group['rows']:
+                self.assertRegex(row['goal_prefix'], r'^[0-9a-f]{8}$')
+                self.assertLessEqual(row['submitted_ns'], row['dispatch_ns'])
+                packet = f"01{row['command']:04x}"
+                target = 0 if row['task'] == 'switch-B' else 42
+                expected = [f'100#{packet}01{target:08x}']
+                if row['scenario'] != 'loss':
+                    self.assertLessEqual(row['dispatch_ns'], row['executing_observed_ns'])
+                    expected += [f'101#{packet}0000000000', f'102#{packet}0000000000',
+                                 f'102#{packet}0100000000']
+                if row['scenario'] == 'complete':
+                    expected.append(f'102#{packet}0200000000')
+                self.assertEqual(row['packets'], expected)
+
+    def test_architecture_matches_readme_asset(self):
+        page = (ROOT / 'demos/interrupt-lab/demo.html').read_text(encoding='utf-8')
+        svg = (ROOT / 'docs/architecture.svg').read_text(encoding='utf-8')
+        self.assertIn(svg[svg.index('<title'):].strip(), page)
+        self.assertEqual(len(set(re.findall(r'id="mod-(\w+)"', svg))), 9)

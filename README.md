@@ -6,59 +6,130 @@
 [![RK3568 + OV5695](https://img.shields.io/badge/Hardware-RK3568_%2B_OV5695-2E7D32)](docs/validation.md)
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
 
-**面向具身智能的边缘任务执行与视觉接入框架，基于 ROS 2，集成受控工作流、设备协议交互与任务追踪。**
+**从相机识别标记，到执行中的任务被取消，怎样沿着 ROS 2 调用链核对每一步？**
 
-Edge task execution and remote vision integration for embodied-agent systems,
-built on a pinned ROS 2 runtime. Validated with RK3568/OV5695, a C++ MJPEG
-adapter and reproducible image/live-stream experiments.
+本仓库在[固定版本的上游运行时](https://github.com/Quchaosheng/embodied-agent-runtime/tree/93a30014b0a260c92a1d3593889afb6dec94e257)上验证两条路径。
+一条接入 RK3568 和 OV5695，检查标记何时触发任务。另一条用软件仿真改变执行中的目标，测量从请求取消到设备确认停止的延迟。
+
+**[下载 Edge Agent RT Demo](https://github.com/gulu-123/edge-agent-runtime/raw/refs/heads/main/demos/interrupt-lab/demo.html)** ·
+[实验与复现](demos/interrupt-lab/README.md) · [真实视觉接入](docs/camera.md) · [验证记录](docs/validation.md)
 
 ## Edge Agent RT Demo
 
-**任务 A 正在执行，用户改选 B，系统何时能确认 A 已停止？** 在一次 ROS 2 仿真中，
-测试客户端请求取消 A，设备桥在 **2.889 ms** 后验证了匹配的 `STOPPED` 应答。
-客户端收到 A 的取消终态并核对任务历史后，才提交 B。
+将 [demo.html](demos/interrupt-lab/demo.html) 保存到本地，用浏览器打开即可。回放数据已内嵌，无需 ROS 2、摄像头或网络。
 
-[查看演示与三组实测数据](demos/interrupt-lab/README.md) ·
-[下载离线交互回放](https://github.com/gulu-123/edge-agent-runtime/raw/refs/heads/main/demos/interrupt-lab/demo.html)
+1. 在 **执行回放** 选择「A 切换到 B」，点击「回放」。观察 STOP 如何指向旧命令，以及为什么收到停止确认后还要等工作流返回。
+2. 在 **系统架构** 点击任一模块，查看职责、输入输出和源码归属。
+3. 在 **性能对比** 选择「基线 · 25 ms 轮询」，回放最慢样本。观察时间花在发送 STOP 之前还是之后。
 
-回放包含 300 次批量中断、任务切换和应答丢失案例。演示用 Unix 域数据报传递协议帧，
-计时从客户端请求取消开始，到设备桥确认停止应答为止，不包含视觉识别或物理制动。
+## 系统架构
 
-## 项目做什么
+![真实视觉和仿真客户端分别进入工作流，执行器和设备桥下发命令，虚拟设备返回结果，日志与 SQLite 保留证据](docs/architecture.svg)
 
-摄像头识别到 ArUco 标记后，经过连续帧确认，提交工作流；设备响应和任务结果可在
-CAN 报文、TaskEvent 与 SQLite 中对应核对。持续展示同一标记只触发一次，移开后允许重新触发。
+两个入口分别运行，在 `ExecuteWorkflow` 汇合。**视觉路径验证触发与去重，执行中的目标切换由实验客户端注入。** 当前视觉策略在工作流运行期间忽略新标记。
+
+| 层次 | 本仓库的实现与验证 | 上游提供的能力 |
+| --- | --- | --- |
+| 输入 | [GStreamer 与 SSH 中转](scripts/relay_live.py)、[C++ MJPEG 适配器](adapters_ws/src/remote_camera_adapter/src/main.cpp)、[生成 JPEG 回放](tests/replay_smoke.py) | ArUco 检测、连续帧确认、重复触发抑制 |
+| 编排 | [实验客户端](demos/interrupt-lab/experiment.py)提交任务、指定 Goal 取消、核对 A 后再提交 B | 行为树、工作流管理、子 Action 取消 |
+| 执行 | [取消状态复查补丁](demos/interrupt-lab/recheck.patch)，仅在实验副本启用 | 目标校验、命令分配、取消传播与超时处理 |
+| 通信 | 视觉实验走 `vcan0`，中断实验走[本机数据报](demos/interrupt-lab/unix_transport.cpp) | CAN 协议编解码、设备桥、虚拟设备及状态反馈 |
+| 观测 | [视觉结果核对](scripts/live_workflow.py)、[实验统计与回放生成](demos/interrupt-lab/report.py) | Runtime Monitor、阶段日志、TaskEvent 和 SQLite |
+
+运行时固定在 [`93a3001`](config/upstream.json)。首次构建时下载到 `repo/`，实验构建只改动 `cache/interrupt-lab/` 中的副本。
+
+## 正常执行时序
+
+以摄像头识别 ID 10 为例。适配器解码 JPEG 后调用上游的 `process_frame(frame, false)`。
+连续三帧确认后提交 `single_task/dock_a`。持续展示同一标记不会重复提交。
 
 ```mermaid
-flowchart LR
-  A[RK3568 / OV5695] --> B[GStreamer JPEG stream]
-  B --> C[Existing SSH connections / binary relay]
-  C --> D[C++ remote camera adapter]
-  D --> E[Upstream perception and trigger policy]
-  E --> F[Workflow / task / device Actions]
-  F --> G[vcan0 / virtual device]
-  F --> H[TaskEvent / SQLite history]
+sequenceDiagram
+    participant I as 视觉或仿真客户端
+    participant W as 工作流编排
+    participant T as 任务执行器
+    participant D as 设备桥
+    participant V as 虚拟设备
+    participant H as 任务历史
+    I->>W: ExecuteWorkflow · dock_a
+    W->>T: ExecuteTask
+    T->>D: ExecuteDeviceCommand
+    D->>V: 0x100 命令帧
+    V-->>D: 0x101 匹配的 ACK
+    opt 中断实验的正常完成案例启用独立状态反馈
+        V-->>D: 0x102 ACCEPTED → EXECUTING → COMPLETED
+    end
+    D-->>T: 设备结果
+    par 工作流返回
+        T-->>W: 任务终态
+        W-->>I: 工作流结果
+    and 历史记录
+        T-->>H: TaskEvent 写入 SQLite
+    end
 ```
 
-## 实现与来源
+视觉实验采用 ACK-only 模式，成功表示虚拟设备接收了命令。中断实验启用独立状态反馈，
+只有观察到同一命令的 `EXECUTING`，才在正常打断案例中发出取消请求。下图的丢应答案例另有触发条件。
 
-本仓库是 **视觉接入与集成验证项目**，基于
-[Quchaosheng/embodied-agent-runtime](https://github.com/Quchaosheng/embodied-agent-runtime)。
-上游固定在 [`93a3001`](https://github.com/Quchaosheng/embodied-agent-runtime/tree/93a30014b0a260c92a1d3593889afb6dec94e257)，
-首次构建时下载到 `repo/`，不重复提交上游源码。
+## 目标变化与取消传播
 
-| 本仓库提供 | 上游运行时提供 |
-|---|---|
-| 独立 C++ MJPEG 输入适配器 | ArUco 检测与三帧确认、重复触发抑制规则 |
-| 板子到 Linux/虚拟机的 SSH 二进制传图 | 行为树及分层 ROS 2 Actions |
-| 图片与连续流的启动、核对和清理脚本 | CAN 协议、超时、取消、STOP 和故障处理 |
-| 真实板卡实验方法与结果摘要 | 监控诊断、TaskEvent、SQLite 任务历史 |
-| 固定依赖版本、配置示例与 CI 回放 | 原有 11 包测试与虚拟 CAN E2E |
+A 正在前往 `dock_a`，输入变为 B 的目标 `home`。客户端用 A 的 Goal UUID 请求取消。
+STOP 有独立的命令号，帧参数指向 A 的原命令号。设备桥必须验证应答编号、结果码和设备模式。
 
-连续帧入口调用原库的 `process_frame(frame, false)`，复用原触发状态机。
-新增代码位于 `adapters_ws/`、`scripts/` 和 `demos/`。来源与许可证见 [NOTICE](NOTICE)。
+```mermaid
+sequenceDiagram
+    participant C as 实验客户端
+    participant W as 工作流编排
+    participant T as 任务执行器
+    participant D as 设备桥
+    participant V as 虚拟设备
+    C->>W: T0 · 请求取消 A
+    W->>T: T1 · 取消子任务
+    T->>D: 取消当前设备 Action
+    D->>V: T2 · STOP 指向 A 的命令号
+    alt 收到匹配的停止确认
+        V-->>D: T3 · STOPPED
+        D-->>T: CANCELED
+        T-->>W: 子任务已取消
+        W-->>C: CANCELED / 0
+        Note over C,W: 核对 TaskEvent 和 SQLite，切换虚拟设备模式
+        C->>W: 提交 B · home
+    else STOP 应答缺失
+        D-->>T: SAFE_STOP / 204
+        T-->>W: 停止未确认
+        W-->>C: 返回故障终态，结束本轮
+    end
+```
 
-## 已验证结果
+故障案例使用 `drop_stop_ack`，普通 ACK 和 STOP ACK 都会丢失。此时在等待普通 ACK 时取消，
+不能推断设备已进入执行状态，也不能把超时返回当成停止确认。
+
+## 延迟测量与优化
+
+![一次目标切换中从客户端请求取消到设备桥验证停止应答经过 2.889 毫秒，工作流在 3.772 毫秒时返回](docs/latency.svg)
+
+在一次切换中，STOP 编号 `32768` 指向旧命令 `27776`。设备桥在 **2.889 ms** 验证应答，
+客户端在 **3.772 ms** 收到 A 的取消终态。切换虚拟设备模式后，客户端在 **260.755 ms** 提交 B。
+这些是三个不同的时间点。
+
+- **起点 T0** 取客户端调用 `cancel_goal_async()` 前的单调时间。
+- **分段 T1、T2** 分别取执行器的 `cancel_requested` 和设备桥的 `can_stop_sent`。
+- **终点 T3** 取设备桥验证匹配应答后的 `can_stop_acked`。总延迟为 `T3 − T0`，按任务 ID 和命令号核对。
+
+以下是另外三组批量实验，每组 100 次。单位为毫秒，全部使用同一虚拟机的单调时钟和 AF_UNIX 数据报传输。
+
+| 执行器与设备桥配置 | P50 | P95 | 最大值 | ≥ 1 秒 |
+| --- | ---: | ---: | ---: | ---: |
+| 上游执行器，25 ms 轮询 | 17.206 | 1017.090 | 1025.848 | 11 |
+| 取消状态复查，25 ms 轮询 | 16.207 | 25.934 | 44.907 | 0 |
+| 取消状态复查，5 ms 轮询 | 4.132 | 6.272 | 25.938 | 0 |
+
+基线中，执行器收到取消到设备桥发出 STOP 的 P95 为 1015.774 ms，发出 STOP 到确认的 P95 为 0.206 ms。
+一个可能的原因是工作线程被唤醒时，ROS 2 尚未更新取消状态。实验副本增加短时复查后，
+本批次未再观察到一秒以上的样本。该对照没有逐线程证明因果关系，也不能给出实时上界。
+[查看复查窗口、超时预算与预检结果](demos/interrupt-lab/README.md#300-次中断测量)。
+
+## 真实板卡与软件验证
 
 2026-11-13，使用讯为 RK3568（4 GB / 32 GB）、OV5695、Buildroot 与
 Ubuntu 24.04 / ROS 2 Jazzy 虚拟机完成真实视觉实验：
@@ -75,91 +146,34 @@ Ubuntu 24.04 / ROS 2 Jazzy 虚拟机完成真实视觉实验：
 
 完整范围及首轮未通过记录见 [验证说明](docs/validation.md)。CI 的生成图像回放与真实摄像头实验分别标注。
 
-**当前设备端使用虚拟 CAN 设备，成功结果表示匹配的协议 ACK。物理执行器运动、物理 CAN 接线、硬件急停、自动重连和板端任务面板不在本版验证范围内。**
-
-## 环境
-
-- 运行端：Ubuntu 24.04、ROS 2 Jazzy、Python 3.10+、C++17、Linux `vcan`。
-- 板端：可正常预览的 OV5695 驱动、GStreamer 的 `v4l2src/videorate/videoscale/jpegenc/fdsink`、SSH 服务。
-- 中转端：Python 3.10+ 与 OpenSSH 客户端，支持 Windows，也可在 Linux 使用。
-- 运行端可以是 VMware Linux 虚拟机；实时输入通过现有 SSH 连接传输。
-
-本版保留板端 Buildroot。运行端的 ROS 2 Jazzy 需要单独安装，下面的脚本不负责刷机或安装 ROS 本体。
-
 ## 快速开始
 
-在 Ubuntu 运行端执行：
+在已安装 ROS 2 Jazzy 的 Ubuntu 24.04 上，从仓库根目录构建。安装依赖时需要 sudo。
 
 ```bash
 git clone https://github.com/gulu-123/edge-agent-runtime.git
 cd edge-agent-runtime
 bash scripts/install-deps.sh
 bash scripts/build-test.sh
+```
+
+**中断演示** 默认无需硬件或 vcan0。看到 `EXECUTING` 后，在 20 秒内按回车请求切换到 B。
+
+```bash
+bash demos/interrupt-lab/build.sh
+bash demos/interrupt-lab/run.sh --manual --recheck --poll 5
+```
+
+**视觉链路与上游 E2E** 使用虚拟 CAN。以下命令依次启用接口、跑上游七场景并回放生成图像。
+
+```bash
 bash scripts/setup-vcan.sh
 bash scripts/demo.sh
-```
-
-`install-deps.sh` 使用 sudo 安装依赖，通过官方 rosdistro 的 Git 副本建立本地 rosdep 索引。
-`build-test.sh` 构建和测试固定版本的上游，再构建本仓库适配器。编译并行度默认 2，可通过
-`CMAKE_BUILD_PARALLEL_LEVEL` 调整。脚本不会重置已有的不同版本上游 checkout。
-
-进入开发环境：
-
-```bash
-source scripts/env.sh
-```
-
-### 用图片触发任务
-
-```bash
-bash scripts/run-image.sh /absolute/path/to/marker-photo.png
-```
-
-图片使用 `DICT_4X4_50`。上游默认映射为 ID 10 → `single_task/dock_a`、
-ID 20 → `ready_then_task/home`。未配置 ID 可以被检测，但不触发任务。
-
-### 连续视觉验收
-
-1. 确认板子可取图。默认采集 `/dev/video1`，它必须实际对应可用的 ISP 输出；按自己的板卡调整配置。
-2. 在中转端分别确认能用现有 SSH 密钥登录板子和运行端，并核实已保存的主机指纹。
-3. 将本仓库放到中转端，复制配置示例并填写自己的连接信息：
-
-```bash
-mkdir -p config/local
-cp config/relay.example.json config/local/relay.local.json
-```
-
-4. 在中转端运行：
-
-```bash
-python scripts/relay_live.py --config config/local/relay.local.json
-```
-
-Windows PowerShell 也可使用：
-
-```powershell
-powershell -File .\scripts\start-live.ps1
-```
-
-5. 使用手机屏幕或纸张展示 **DICT_4X4_50、ID 10**：
-   - 放入并保持至少 5 秒：产生第一次任务，持续展示不重复触发。
-   - 完全移开至少 3 秒：等待无映射标记的连续帧。
-   - 再放回并保持至少 5 秒：产生第二次任务，验收自动结束。
-
-该入口是有时限的两次展示实验，默认最长约五分钟；其验收预期固定为 ID 10 与 `dock_a`。
-底层的 ID 20 映射仍可用，但不属于这个验收场景。`run-live.sh` 是接收端，需要 MJPEG stdin，
-不单独作为摄像头启动器使用。
-
-### 无摄像头回放
-
-Linux 已启用 `vcan0` 并构建完成后：
-
-```bash
 source scripts/env.sh
 python3 tests/replay_smoke.py
 ```
 
-回放在内存中生成标记图像，验证同一输入适配器和任务链路，不代表实体相机测试。
+[板端、图片与连续流操作](docs/camera.md) · [批量实验和重新生成回放](demos/interrupt-lab/README.md#在-ubuntu-复现) · [常见问题](docs/troubleshooting.md)
 
 ## 文件组织
 
@@ -175,13 +189,20 @@ repo/                                 自动下载的上游（忽略）
 runs/ logs/ cache/                     本地运行结果与缓存（忽略）
 ```
 
-每次验证结果保存在 `runs/<时间戳>/`，包括逐帧元数据、触发时 JPEG、TaskEvent、CAN 报文、
-SQLite 和节点日志。个人连接配置位于 `config/local/`。这些文件均不纳入 Git。
+详细实验记录保存在本地 `runs/`，个人连接配置位于 `config/local/`。公开回放只内嵌相对时间、任务简写、Goal 前缀、协议帧和统计数据。
 
-## 常见问题
+## 验证边界与待补充项
 
-见 [排查说明](docs/troubleshooting.md)，包括摄像头未探测、预览占用、Buildroot 主目录、
-虚拟机网络、回放范围及 ACK 的含义。
+硬件实验覆盖相机采集和传输，执行端使用虚拟设备。没有测量实体 CAN 总线、
+电机停止距离、硬件急停或摄像头曝光至物理制动的端到端延迟。当前连续流不支持自动重连。
+
+**第三阶段待补充**。以下项目尚未验证，不包含在本次回放和性能统计中。
+
+- [ ] 多事件竞争与优先级仲裁
+- [ ] 重复中断与停止幂等性
+- [ ] 旧任务迟到响应与新任务隔离
+- [ ] 输入抖动与误触发
+- [ ] 不同 CPU 负载下的延迟分布及失败率
 
 ## 许可证
 
